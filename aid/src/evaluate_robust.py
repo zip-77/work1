@@ -87,6 +87,10 @@ def main() -> None:
         pretrained=False,
         use_spatial=model_args.get("branch", "both") != "freq",
         use_freq=model_args.get("branch", "both") != "spatial",
+        freq_mode=model_args.get("freq_mode", "legacy"),
+        fusion=model_args.get("fusion", "concat"),
+        use_aux=model_args.get("aux_weight", 0.0) > 0,
+        freq_l2=model_args.get("freq_l2", False),
     ).to(device)
     model.load_state_dict(ckpt["model_state"])
 

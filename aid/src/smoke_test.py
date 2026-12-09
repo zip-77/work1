@@ -19,3 +19,13 @@ for branch in ["both", "spatial", "freq"]:
     with torch.inference_mode():
         y = model(torch.rand(2, 3, 224, 224))
     print(branch, tuple(y.shape))
+
+for freq_mode in ["legacy", "laplacian", "laplacian_srm", "guided"]:
+    model = DualBranchNet(
+        n_classes=6, backbone="resnet18", pretrained=False,
+        freq_mode=freq_mode, fusion="gated", use_aux=True, freq_l2=True,
+    )
+    model.eval()
+    with torch.inference_mode():
+        y, aux = model(torch.rand(2, 3, 224, 224), return_aux=True)
+    print(freq_mode, tuple(y.shape), tuple(aux.shape))

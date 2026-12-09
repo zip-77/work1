@@ -1,5 +1,6 @@
 import argparse
 import csv
+import io
 import json
 import random
 import time
@@ -8,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.nn as nn
+from PIL import Image
 from sklearn.metrics import accuracy_score, f1_score
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
@@ -22,13 +24,38 @@ def set_seed(seed: int) -> None:
     torch.cuda.manual_seed_all(seed)
 
 
-def build_loaders(data_dir: Path, batch: int, workers: int):
-    train_tf = transforms.Compose([
-        transforms.RandomResizedCrop(224, scale=(0.7, 1.0)),
-        transforms.RandomHorizontalFlip(),
-        transforms.ColorJitter(0.2, 0.2, 0.2),
-        transforms.ToTensor(),
-    ])
+class JPEGCompression:
+    def __init__(self, quality=(30, 100), p: float = 0.5):
+        self.quality = quality
+        self.p = p
+
+    def __call__(self, img: Image.Image) -> Image.Image:
+        if random.random() >= self.p:
+            return img
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=random.randint(*self.quality))
+        buf.seek(0)
+        return Image.open(buf).convert("RGB")
+
+
+def build_loaders(data_dir: Path, batch: int, workers: int, aug: str = "basic"):
+    if aug == "robust":
+        train_tf = transforms.Compose([
+            transforms.RandomResizedCrop(224, scale=(0.6, 1.0)),
+            transforms.RandomHorizontalFlip(),
+            transforms.RandomApply(
+                [transforms.GaussianBlur(3, sigma=(0.1, 2.0))], p=0.3
+            ),
+            JPEGCompression(quality=(30, 100), p=0.5),
+            transforms.ToTensor(),
+        ])
+    else:
+        train_tf = transforms.Compose([
+            transforms.RandomResizedCrop(224, scale=(0.7, 1.0)),
+            transforms.RandomHorizontalFlip(),
+            transforms.ColorJitter(0.2, 0.2, 0.2),
+            transforms.ToTensor(),
+        ])
     eval_tf = transforms.Compose([
         transforms.Resize(256),
         transforms.CenterCrop(224),
@@ -82,6 +109,14 @@ def main() -> None:
     ap.add_argument("--patience", type=int, default=5)
     ap.add_argument("--no-pretrained", action="store_true")
     ap.add_argument("--branch", default="both", choices=["both", "spatial", "freq"])
+    ap.add_argument("--aug", default="basic", choices=["basic", "robust"])
+    ap.add_argument(
+        "--freq-mode", default="legacy",
+        choices=["legacy", "laplacian", "laplacian_srm", "guided"],
+    )
+    ap.add_argument("--fusion", default="concat", choices=["concat", "gated"])
+    ap.add_argument("--aux-weight", type=float, default=0.0)
+    ap.add_argument("--freq-l2", action="store_true")
     args = ap.parse_args()
 
     set_seed(args.seed)
@@ -95,10 +130,15 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     train_ds, val_ds, train_loader, val_loader = build_loaders(
-        data_dir, args.batch, args.workers
+        data_dir, args.batch, args.workers, aug=args.aug
     )
     print(f"classes: {train_ds.class_to_idx}")
     print(f"train: {len(train_ds)}, val: {len(val_ds)}")
+    print(
+        f"model: backbone={args.backbone} branch={args.branch} "
+        f"freq_mode={args.freq_mode} fusion={args.fusion} "
+        f"aux_weight={args.aux_weight} freq_l2={args.freq_l2} aug={args.aug}"
+    )
 
     model = DualBranchNet(
         n_classes=len(train_ds.classes),
@@ -106,6 +146,10 @@ def main() -> None:
         pretrained=not args.no_pretrained,
         use_spatial=args.branch != "freq",
         use_freq=args.branch != "spatial",
+        freq_mode=args.freq_mode,
+        fusion=args.fusion,
+        use_aux=args.aux_weight > 0,
+        freq_l2=args.freq_l2,
     ).to(device)
 
     backbone_params = [p for n, p in model.named_parameters() if n.startswith("spatial.")]
@@ -121,7 +165,7 @@ def main() -> None:
     criterion = nn.CrossEntropyLoss(label_smoothing=0.05)
 
     use_amp = device.type == "cuda"
-    scaler = torch.cuda.amp.GradScaler(enabled=use_amp)
+    scaler = torch.amp.GradScaler(device.type, enabled=use_amp)
 
     with open(out_dir / "args.json", "w", encoding="utf-8") as f:
         json.dump(vars(args), f, ensure_ascii=False, indent=2)
@@ -150,15 +194,21 @@ def main() -> None:
             y = y.to(device, non_blocking=True)
             optimizer.zero_grad(set_to_none=True)
             with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=use_amp):
-                logits = model(x)
-                loss = criterion(logits, y)
+                if model.use_aux:
+                    logits, aux_logits = model(x, return_aux=True)
+                    loss_main = criterion(logits, y)
+                    loss = loss_main + args.aux_weight * criterion(aux_logits, y)
+                else:
+                    logits = model(x)
+                    loss_main = criterion(logits, y)
+                    loss = loss_main
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             scaler.step(optimizer)
             scaler.update()
 
-            losses.append(loss.item() * y.size(0))
+            losses.append(loss_main.item() * y.size(0))
             y_true.extend(y.detach().cpu().tolist())
             y_pred.extend(logits.argmax(1).detach().cpu().tolist())
 

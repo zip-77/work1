@@ -13,6 +13,15 @@ RUNS = [
     ("resnet18_freq", "ResNet18 freq"),
     ("convnext_spatial", "ConvNeXt-T spatial"),
     ("convnext_both", "ConvNeXt-T dual"),
+    ("convnext_lap", "ConvNeXt Lap"),
+    ("convnext_lap_aux", "ConvNeXt Lap+aux"),
+    ("convnext_spatial_robust", "ConvNeXt spatial+aug"),
+    ("convnext_legacy_robust", "ConvNeXt legacy+aug"),
+    ("convnext_robust", "ConvNeXt Lap+aug"),
+    ("convnext_gate_basic", "ConvNeXt Gated+basic"),
+    ("convnext_gate_noaux", "ConvNeXt Gated+aug"),
+    ("convnext_gate", "ConvNeXt Gated+aug+aux"),
+    ("convnext_srm_gate", "ConvNeXt SRM+aug+aux"),
 ]
 
 rows = []
@@ -26,14 +35,24 @@ for key, label in RUNS:
     if ckpt_path.exists():
         ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
         params = sum(v.numel() for v in ckpt["model_state"].values()) / 1e6
+
+    rob_path = ROOT / "runs" / key / "robustness" / "robustness.json"
+    rob = json.loads(rob_path.read_text(encoding="utf-8")) if rob_path.exists() else {}
+    rob_acc = [v["accuracy"] for v in rob.values()] if rob else []
+    rob_auc = [v["auc"] for v in rob.values()] if rob else []
+
     rows.append({
         "key": key,
         "label": label,
         "accuracy": m["accuracy"],
+        "balanced_accuracy": m.get("balanced_accuracy", m["accuracy"]),
         "macro_f1": m["macro_f1"],
         "auc": m["binary_real_vs_fake"]["auc"],
+        "ap": m["binary_real_vs_fake"].get("ap"),
         "params_m": params,
         "real_recall": m["per_class"]["real"]["recall"],
+        "robust_acc": sum(rob_acc) / len(rob_acc) if rob_acc else None,
+        "robust_auc": sum(rob_auc) / len(rob_auc) if rob_auc else None,
         "worst_class": min(
             ((k, v["f1"]) for k, v in m["per_class"].items()),
             key=lambda kv: kv[1],
@@ -43,11 +62,17 @@ for key, label in RUNS:
 if not rows:
     raise SystemExit("no metrics found; run evaluate.py first")
 
-print(f"{'model':16s} {'acc':>7s} {'macroF1':>8s} {'AUC':>7s} {'real_rec':>9s} {'params(M)':>10s}")
+print(
+    f"{'model':20s} {'acc':>7s} {'bal_acc':>8s} {'macroF1':>8s} "
+    f"{'AUC':>7s} {'AP':>7s} {'rob_acc':>8s} {'real_rec':>9s} {'params(M)':>10s}"
+)
 for r in rows:
+    ap = f"{r['ap']:.4f}" if r["ap"] is not None else "   -  "
+    rob_acc = f"{r['robust_acc']:.4f}" if r["robust_acc"] is not None else "   -  "
     print(
-        f"{r['label']:16s} {r['accuracy']:7.4f} {r['macro_f1']:8.4f} "
-        f"{r['auc']:7.4f} {r['real_recall']:9.4f} {r['params_m']:10.2f}"
+        f"{r['label']:20s} {r['accuracy']:7.4f} {r['balanced_accuracy']:8.4f} "
+        f"{r['macro_f1']:8.4f} {r['auc']:7.4f} {ap:>7s} {rob_acc:>8s} "
+        f"{r['real_recall']:9.4f} {r['params_m']:10.2f}"
     )
 
 out = ROOT / "runs" / "ablation_summary.json"
@@ -61,7 +86,7 @@ for ax, metric, title in zip(
     ["6-class accuracy", "6-class macro-F1", "binary real-vs-fake AUC"],
 ):
     values = [r[metric] for r in rows]
-    bars = ax.bar(labels, values, color=["#31688e", "#35b779", "#fde725", "#e76f51", "#6a4c93"])
+    bars = ax.bar(labels, values, color=[plt.cm.tab10(i % 10) for i in range(len(rows))])
     ax.set_title(title)
     ax.set_ylim(0, 1.05)
     ax.tick_params(axis="x", rotation=15)

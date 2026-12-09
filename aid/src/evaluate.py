@@ -10,6 +10,8 @@ import numpy as np
 import torch
 from sklearn.metrics import (
     accuracy_score,
+    average_precision_score,
+    balanced_accuracy_score,
     classification_report,
     confusion_matrix,
     f1_score,
@@ -54,6 +56,10 @@ def main() -> None:
         pretrained=False,
         use_spatial=model_args.get("branch", "both") != "freq",
         use_freq=model_args.get("branch", "both") != "spatial",
+        freq_mode=model_args.get("freq_mode", "legacy"),
+        fusion=model_args.get("fusion", "concat"),
+        use_aux=model_args.get("aux_weight", 0.0) > 0,
+        freq_l2=model_args.get("freq_l2", False),
     ).to(device)
     model.load_state_dict(ckpt["model_state"])
 
@@ -78,8 +84,12 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
 
     acc = accuracy_score(y_true, y_pred)
+    balanced_acc = balanced_accuracy_score(y_true, y_pred)
     macro_f1 = f1_score(y_true, y_pred, average="macro")
     weighted_f1 = f1_score(y_true, y_pred, average="weighted")
+    macro_p, macro_r, _, _ = precision_recall_fscore_support(
+        y_true, y_pred, average="macro", zero_division=0
+    )
     report = classification_report(
         y_true, y_pred, target_names=class_names, digits=4, zero_division=0
     )
@@ -88,6 +98,7 @@ def main() -> None:
     y_bin = (y_true != real_idx).astype(int)
     p_fake = 1.0 - probs[:, real_idx]
     binary_auc = float(roc_auc_score(y_bin, p_fake))
+    binary_ap = float(average_precision_score(y_bin, p_fake))
     binary_pred = (p_fake >= 0.5).astype(int)
     b_prec, b_rec, b_f1, _ = precision_recall_fscore_support(
         y_bin, binary_pred, average="binary", zero_division=0
@@ -112,11 +123,15 @@ def main() -> None:
         "n_test": int(len(y_true)),
         "class_names": class_names,
         "accuracy": float(acc),
+        "balanced_accuracy": float(balanced_acc),
+        "macro_precision": float(macro_p),
+        "macro_recall": float(macro_r),
         "macro_f1": float(macro_f1),
         "weighted_f1": float(weighted_f1),
         "per_class": per_class,
         "binary_real_vs_fake": {
             "auc": binary_auc,
+            "ap": binary_ap,
             "accuracy": float(b_acc),
             "precision_fake": float(b_prec),
             "recall_fake": float(b_rec),
@@ -157,8 +172,14 @@ def main() -> None:
     plt.close(fig)
 
     print(f"test samples: {len(y_true)}")
-    print(f"accuracy: {acc:.4f} | macro-F1: {macro_f1:.4f} | weighted-F1: {weighted_f1:.4f}")
-    print(f"binary real-vs-fake AUC: {binary_auc:.4f} | acc: {b_acc:.4f} | F1: {b_f1:.4f}")
+    print(
+        f"accuracy: {acc:.4f} | balanced acc: {balanced_acc:.4f} | "
+        f"macro-F1: {macro_f1:.4f} | weighted-F1: {weighted_f1:.4f}"
+    )
+    print(
+        f"binary real-vs-fake AUC: {binary_auc:.4f} | AP: {binary_ap:.4f} | "
+        f"acc: {b_acc:.4f} | F1: {b_f1:.4f}"
+    )
     print(report)
     print(f"outputs: {out}")
 

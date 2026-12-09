@@ -3,10 +3,14 @@
     "key": "resnet18_both",
     "label": "ResNet18 dual",
     "accuracy": 0.8121606948968513,
+    "balanced_accuracy": 0.8121606948968513,
     "macro_f1": 0.8140024620258904,
     "auc": 0.9835913378391282,
+    "ap": null,
     "params_m": 11.974308,
     "real_recall": 0.8566775244299675,
+    "robust_acc": null,
+    "robust_auc": null,
     "worst_class": [
       "sd21",
       0.6751188589540412
@@ -16,10 +20,14 @@
     "key": "resnet18_spatial",
     "label": "ResNet18 spatial",
     "accuracy": 0.8013029315960912,
+    "balanced_accuracy": 0.8013029315960912,
     "macro_f1": 0.8023942118389441,
     "auc": 0.9846767604961326,
+    "ap": null,
     "params_m": 11.974308,
     "real_recall": 0.8697068403908795,
+    "robust_acc": null,
+    "robust_auc": null,
     "worst_class": [
       "sd21",
       0.6727549467275494
@@ -29,10 +37,14 @@
     "key": "resnet18_freq",
     "label": "ResNet18 freq",
     "accuracy": 0.498914223669924,
+    "balanced_accuracy": 0.498914223669924,
     "macro_f1": 0.4893165313009886,
     "auc": 0.8798268416641024,
+    "ap": null,
     "params_m": 11.974308,
     "real_recall": 0.6254071661237784,
+    "robust_acc": null,
+    "robust_auc": null,
     "worst_class": [
       "sdxl",
       0.3198090692124105
@@ -42,10 +54,14 @@
     "key": "convnext_spatial",
     "label": "ConvNeXt-T spatial",
     "accuracy": 0.8431053203040174,
+    "balanced_accuracy": 0.8431053203040174,
     "macro_f1": 0.8435562413262584,
     "auc": 0.9926004519941857,
+    "ap": null,
     "params_m": 28.73784,
     "real_recall": 0.8892508143322475,
+    "robust_acc": null,
+    "robust_auc": null,
     "worst_class": [
       "sd21",
       0.7579298831385642
@@ -55,13 +71,170 @@
     "key": "convnext_both",
     "label": "ConvNeXt-T dual",
     "accuracy": 0.8496199782844734,
+    "balanced_accuracy": 0.8496199782844734,
     "macro_f1": 0.849729650819251,
     "auc": 0.9931309616017147,
+    "ap": null,
     "params_m": 28.73784,
     "real_recall": 0.8859934853420195,
+    "robust_acc": 0.5570032573289903,
+    "robust_auc": 0.9708765382883942,
     "worst_class": [
       "sd21",
       0.760655737704918
+    ]
+  },
+  {
+    "key": "convnext_lap",
+    "label": "ConvNeXt Lap",
+    "accuracy": 0.8474484256243214,
+    "balanced_accuracy": 0.8474484256243214,
+    "macro_f1": 0.8475705917530555,
+    "auc": 0.9931224734479941,
+    "ap": 0.9985575890925177,
+    "params_m": 28.73784,
+    "real_recall": 0.8925081433224755,
+    "robust_acc": 0.5529703738172793,
+    "robust_auc": 0.9718211485381429,
+    "worst_class": [
+      "sd21",
+      0.7577235772357723
+    ]
+  },
+  {
+    "key": "convnext_lap_aux",
+    "label": "ConvNeXt Lap+aux",
+    "accuracy": 0.8322475570032574,
+    "balanced_accuracy": 0.8322475570032574,
+    "macro_f1": 0.8325094605768637,
+    "auc": 0.9933516535984467,
+    "ap": 0.9986116610283098,
+    "params_m": 28.739382,
+    "real_recall": 0.9055374592833876,
+    "robust_acc": 0.5880254381883046,
+    "robust_auc": 0.9766809196914557,
+    "worst_class": [
+      "sd21",
+      0.7283582089552239
+    ]
+  },
+  {
+    "key": "convnext_spatial_robust",
+    "label": "ConvNeXt spatial+aug",
+    "accuracy": 0.9017372421281216,
+    "balanced_accuracy": 0.9017372421281217,
+    "macro_f1": 0.9022319351788504,
+    "auc": 0.9968084542011056,
+    "ap": 0.9993378902168856,
+    "params_m": 28.73784,
+    "real_recall": 0.9478827361563518,
+    "robust_acc": 0.8848301535597952,
+    "robust_auc": 0.9944936134221962,
+    "worst_class": [
+      "sd21",
+      0.8291139240506329
+    ]
+  },
+  {
+    "key": "convnext_legacy_robust",
+    "label": "ConvNeXt legacy+aug",
+    "accuracy": 0.9006514657980456,
+    "balanced_accuracy": 0.9006514657980454,
+    "macro_f1": 0.9011426809890096,
+    "auc": 0.9971522244267844,
+    "ap": 0.9994158928056458,
+    "params_m": 28.73784,
+    "real_recall": 0.9446254071661238,
+    "robust_acc": 0.8832014890646812,
+    "robust_auc": 0.994909532954499,
+    "worst_class": [
+      "sd21",
+      0.8194662480376766
+    ]
+  },
+  {
+    "key": "convnext_robust",
+    "label": "ConvNeXt Lap+aug",
+    "accuracy": 0.8990228013029316,
+    "balanced_accuracy": 0.8990228013029317,
+    "macro_f1": 0.8994219198176919,
+    "auc": 0.9968827255461596,
+    "ap": 0.9993514398327115,
+    "params_m": 28.73784,
+    "real_recall": 0.9381107491856677,
+    "robust_acc": 0.8855281526291298,
+    "robust_auc": 0.9946900535511556,
+    "worst_class": [
+      "sd21",
+      0.8129032258064516
+    ]
+  },
+  {
+    "key": "convnext_gate_basic",
+    "label": "ConvNeXt Gated+basic",
+    "accuracy": 0.8360477741585234,
+    "balanced_accuracy": 0.8360477741585233,
+    "macro_f1": 0.8368220826386975,
+    "auc": 0.9930163715264884,
+    "ap": 0.9985249409475142,
+    "params_m": 28.670768,
+    "real_recall": 0.8957654723127035,
+    "robust_acc": 0.5611136962928495,
+    "robust_auc": 0.970037726811804,
+    "worst_class": [
+      "sd21",
+      0.7507788161993769
+    ]
+  },
+  {
+    "key": "convnext_gate_noaux",
+    "label": "ConvNeXt Gated+aug",
+    "accuracy": 0.9001085776330076,
+    "balanced_accuracy": 0.9001085776330076,
+    "macro_f1": 0.9004346349939544,
+    "auc": 0.9946524631561078,
+    "ap": 0.9988184812828595,
+    "params_m": 28.670768,
+    "real_recall": 0.9413680781758957,
+    "robust_acc": 0.8778501628664496,
+    "robust_auc": 0.9929636237140826,
+    "worst_class": [
+      "sd21",
+      0.8303130148270181
+    ]
+  },
+  {
+    "key": "convnext_gate",
+    "label": "ConvNeXt Gated+aug+aux",
+    "accuracy": 0.8941368078175895,
+    "balanced_accuracy": 0.8941368078175896,
+    "macro_f1": 0.894324900345405,
+    "auc": 0.9951065793801526,
+    "ap": 0.9989612955310455,
+    "params_m": 28.67231,
+    "real_recall": 0.9446254071661238,
+    "robust_acc": 0.8746703893283697,
+    "robust_auc": 0.993008186521115,
+    "worst_class": [
+      "sd21",
+      0.8090614886731392
+    ]
+  },
+  {
+    "key": "convnext_srm_gate",
+    "label": "ConvNeXt SRM+aug+aux",
+    "accuracy": 0.9006514657980456,
+    "balanced_accuracy": 0.9006514657980454,
+    "macro_f1": 0.9009998763313369,
+    "auc": 0.994455113582107,
+    "ap": 0.9986200228164748,
+    "params_m": 28.673174,
+    "real_recall": 0.9315960912052117,
+    "robust_acc": 0.8821157127346052,
+    "robust_auc": 0.9930433517293855,
+    "worst_class": [
+      "sd21",
+      0.8216039279869067
     ]
   }
 ]
