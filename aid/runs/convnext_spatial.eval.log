@@ -1,0 +1,17 @@
+test samples: 1842
+accuracy: 0.8431 | macro-F1: 0.8436 | weighted-F1: 0.8436
+binary real-vs-fake AUC: 0.9926 | acc: 0.9750 | F1: 0.9852
+              precision    recall  f1-score   support
+
+       dalle     0.7241    1.0000    0.8399       307
+        real     0.9512    0.8893    0.9192       307
+        sd21     0.7774    0.7394    0.7579       307
+         sd3     0.8322    0.7915    0.8114       307
+        sd35     0.9018    0.8371    0.8682       307
+        sdxl     0.9389    0.8013    0.8647       307
+
+    accuracy                         0.8431      1842
+   macro avg     0.8543    0.8431    0.8436      1842
+weighted avg     0.8543    0.8431    0.8436      1842
+
+outputs: D:\0±œ…Ë\aid\runs\convnext_spatial\test

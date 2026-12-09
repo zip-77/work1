@@ -1,0 +1,31 @@
+D:\0±œ…Ë\aid\src\train.py:124: FutureWarning: `torch.cuda.amp.GradScaler(args...)` is deprecated. Please use `torch.amp.GradScaler('cuda', args...)` instead.
+  scaler = torch.cuda.amp.GradScaler(enabled=use_amp)
+device: cuda
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU
+classes: {'dalle': 0, 'real': 1, 'sd21': 2, 'sd3': 3, 'sd35': 4, 'sdxl': 5}
+train: 8328, val: 1830
+epoch 01/15 | train loss 1.4445 acc 0.4584 | val loss 1.1148 acc 0.6279 f1 0.6260 | 45.1s
+  saved best.pt (val macro-F1 0.6260)
+epoch 02/15 | train loss 1.0352 acc 0.6565 | val loss 0.8728 acc 0.7262 f1 0.7292 | 11.2s
+  saved best.pt (val macro-F1 0.7292)
+epoch 03/15 | train loss 0.8718 acc 0.7290 | val loss 0.7924 acc 0.7650 f1 0.7679 | 11.3s
+  saved best.pt (val macro-F1 0.7679)
+epoch 04/15 | train loss 0.7968 acc 0.7639 | val loss 0.7526 acc 0.7760 f1 0.7766 | 11.2s
+  saved best.pt (val macro-F1 0.7766)
+epoch 05/15 | train loss 0.7335 acc 0.7899 | val loss 0.7273 acc 0.7918 f1 0.7950 | 11.2s
+  saved best.pt (val macro-F1 0.7950)
+epoch 06/15 | train loss 0.6897 acc 0.8151 | val loss 0.7201 acc 0.7984 f1 0.8000 | 11.4s
+  saved best.pt (val macro-F1 0.8000)
+epoch 07/15 | train loss 0.6401 acc 0.8421 | val loss 0.6929 acc 0.8066 f1 0.8091 | 11.4s
+  saved best.pt (val macro-F1 0.8091)
+epoch 08/15 | train loss 0.6127 acc 0.8478 | val loss 0.7049 acc 0.8044 f1 0.8064 | 11.4s
+epoch 09/15 | train loss 0.5974 acc 0.8552 | val loss 0.6764 acc 0.8202 f1 0.8224 | 11.3s
+  saved best.pt (val macro-F1 0.8224)
+epoch 10/15 | train loss 0.5752 acc 0.8660 | val loss 0.7050 acc 0.8016 f1 0.8036 | 11.4s
+epoch 11/15 | train loss 0.5622 acc 0.8770 | val loss 0.6845 acc 0.8137 f1 0.8158 | 11.4s
+epoch 12/15 | train loss 0.5585 acc 0.8763 | val loss 0.6859 acc 0.8142 f1 0.8156 | 11.3s
+epoch 13/15 | train loss 0.5477 acc 0.8825 | val loss 0.6917 acc 0.8082 f1 0.8097 | 11.3s
+epoch 14/15 | train loss 0.5383 acc 0.8847 | val loss 0.6838 acc 0.8148 f1 0.8162 | 11.3s
+early stopping at epoch 14
+done. best epoch 9, best val macro-F1 0.8224
+outputs: D:\0±œ…Ë\aid\runs\resnet18_spatial

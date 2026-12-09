@@ -1,0 +1,13 @@
+{
+  "data": "D:/0毕设/aid/data/debug_2k",
+  "out": "D:/0毕设/aid/runs/debug_cpu",
+  "backbone": "resnet18",
+  "epochs": 2,
+  "batch": 8,
+  "lr": 0.0001,
+  "workers": 0,
+  "seed": 42,
+  "patience": 2,
+  "no_pretrained": false,
+  "branch": "both"
+}

@@ -1,0 +1,40 @@
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+
+# ---------- 虚拟环境 ----------
+.venv/
+venv/
+env/
+
+# ---------- 大数据集与离线安装包 ----------
+数据/Twitter_AI/
+aid/data/
+aid/wheels/
+
+# ---------- 训练产物：只保留日志、指标和图片，不保留模型权重 ----------
+aid/runs/**
+!aid/runs/**/
+!aid/runs/**/*.json
+!aid/runs/**/*.csv
+!aid/runs/**/*.log
+!aid/runs/**/*.txt
+!aid/runs/**/*.png
+
+# ---------- 参考文献 PDF（体积大且涉及版权） ----------
+参考文献/**/*.pdf
+
+# ---------- 编辑器与系统文件 ----------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- 临时文件 ----------
+~$*
+*.tmp
+*.bak
+*.swp

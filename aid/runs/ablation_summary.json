@@ -1,0 +1,67 @@
+[
+  {
+    "key": "resnet18_both",
+    "label": "ResNet18 dual",
+    "accuracy": 0.8121606948968513,
+    "macro_f1": 0.8140024620258904,
+    "auc": 0.9835913378391282,
+    "params_m": 11.974308,
+    "real_recall": 0.8566775244299675,
+    "worst_class": [
+      "sd21",
+      0.6751188589540412
+    ]
+  },
+  {
+    "key": "resnet18_spatial",
+    "label": "ResNet18 spatial",
+    "accuracy": 0.8013029315960912,
+    "macro_f1": 0.8023942118389441,
+    "auc": 0.9846767604961326,
+    "params_m": 11.974308,
+    "real_recall": 0.8697068403908795,
+    "worst_class": [
+      "sd21",
+      0.6727549467275494
+    ]
+  },
+  {
+    "key": "resnet18_freq",
+    "label": "ResNet18 freq",
+    "accuracy": 0.498914223669924,
+    "macro_f1": 0.4893165313009886,
+    "auc": 0.8798268416641024,
+    "params_m": 11.974308,
+    "real_recall": 0.6254071661237784,
+    "worst_class": [
+      "sdxl",
+      0.3198090692124105
+    ]
+  },
+  {
+    "key": "convnext_spatial",
+    "label": "ConvNeXt-T spatial",
+    "accuracy": 0.8431053203040174,
+    "macro_f1": 0.8435562413262584,
+    "auc": 0.9926004519941857,
+    "params_m": 28.73784,
+    "real_recall": 0.8892508143322475,
+    "worst_class": [
+      "sd21",
+      0.7579298831385642
+    ]
+  },
+  {
+    "key": "convnext_both",
+    "label": "ConvNeXt-T dual",
+    "accuracy": 0.8496199782844734,
+    "macro_f1": 0.849729650819251,
+    "auc": 0.9931309616017147,
+    "params_m": 28.73784,
+    "real_recall": 0.8859934853420195,
+    "worst_class": [
+      "sd21",
+      0.760655737704918
+    ]
+  }
+]

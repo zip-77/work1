@@ -1,0 +1,17 @@
+test samples: 1842
+accuracy: 0.8496 | macro-F1: 0.8497 | weighted-F1: 0.8497
+binary real-vs-fake AUC: 0.9931 | acc: 0.9696 | F1: 0.9820
+              precision    recall  f1-score   support
+
+       dalle     0.7618    1.0000    0.8648       307
+        real     0.9577    0.8860    0.9205       307
+        sd21     0.7657    0.7557    0.7607       307
+         sd3     0.8289    0.8046    0.8165       307
+        sd35     0.9094    0.8502    0.8788       307
+        sdxl     0.9213    0.8013    0.8571       307
+
+    accuracy                         0.8496      1842
+   macro avg     0.8575    0.8496    0.8497      1842
+weighted avg     0.8575    0.8496    0.8497      1842
+
+outputs: D:\0±œ…Ë\aid\runs\convnext_both\test

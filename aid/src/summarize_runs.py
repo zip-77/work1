@@ -1,0 +1,75 @@
+import json
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import torch
+
+ROOT = Path(__file__).resolve().parents[1]
+RUNS = [
+    ("resnet18_both", "ResNet18 dual"),
+    ("resnet18_spatial", "ResNet18 spatial"),
+    ("resnet18_freq", "ResNet18 freq"),
+    ("convnext_spatial", "ConvNeXt-T spatial"),
+    ("convnext_both", "ConvNeXt-T dual"),
+]
+
+rows = []
+for key, label in RUNS:
+    metrics_path = ROOT / "runs" / key / "test" / "metrics.json"
+    ckpt_path = ROOT / "runs" / key / "best.pt"
+    if not metrics_path.exists():
+        continue
+    m = json.loads(metrics_path.read_text(encoding="utf-8"))
+    params = None
+    if ckpt_path.exists():
+        ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+        params = sum(v.numel() for v in ckpt["model_state"].values()) / 1e6
+    rows.append({
+        "key": key,
+        "label": label,
+        "accuracy": m["accuracy"],
+        "macro_f1": m["macro_f1"],
+        "auc": m["binary_real_vs_fake"]["auc"],
+        "params_m": params,
+        "real_recall": m["per_class"]["real"]["recall"],
+        "worst_class": min(
+            ((k, v["f1"]) for k, v in m["per_class"].items()),
+            key=lambda kv: kv[1],
+        ),
+    })
+
+if not rows:
+    raise SystemExit("no metrics found; run evaluate.py first")
+
+print(f"{'model':16s} {'acc':>7s} {'macroF1':>8s} {'AUC':>7s} {'real_rec':>9s} {'params(M)':>10s}")
+for r in rows:
+    print(
+        f"{r['label']:16s} {r['accuracy']:7.4f} {r['macro_f1']:8.4f} "
+        f"{r['auc']:7.4f} {r['real_recall']:9.4f} {r['params_m']:10.2f}"
+    )
+
+out = ROOT / "runs" / "ablation_summary.json"
+out.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
+
+labels = [r["label"] for r in rows]
+fig, axes = plt.subplots(1, 3, figsize=(13, 4))
+for ax, metric, title in zip(
+    axes,
+    ["accuracy", "macro_f1", "auc"],
+    ["6-class accuracy", "6-class macro-F1", "binary real-vs-fake AUC"],
+):
+    values = [r[metric] for r in rows]
+    bars = ax.bar(labels, values, color=["#31688e", "#35b779", "#fde725", "#e76f51", "#6a4c93"])
+    ax.set_title(title)
+    ax.set_ylim(0, 1.05)
+    ax.tick_params(axis="x", rotation=15)
+    for bar, value in zip(bars, values):
+        ax.text(bar.get_x() + bar.get_width() / 2, value + 0.01, f"{value:.3f}",
+                ha="center", va="bottom", fontsize=9)
+fig.tight_layout()
+fig.savefig(ROOT / "runs" / "ablation_summary.png", dpi=180)
+plt.close(fig)
+print(f"saved: {out}")
+print(f"saved: {ROOT / 'runs' / 'ablation_summary.png'}")

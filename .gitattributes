@@ -1,0 +1,12 @@
+* text=auto
+
+*.sh    text eol=lf
+
+*.doc   binary
+*.docx  binary
+*.xlsx  binary
+*.pdf   binary
+*.pt    binary
+*.pth   binary
+*.png   binary
+*.jpg   binary

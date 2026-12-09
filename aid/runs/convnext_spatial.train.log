@@ -1,0 +1,22 @@
+D:\0±œ…Ë\aid\src\train.py:124: FutureWarning: `torch.cuda.amp.GradScaler(args...)` is deprecated. Please use `torch.amp.GradScaler('cuda', args...)` instead.
+  scaler = torch.cuda.amp.GradScaler(enabled=use_amp)
+device: cuda
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU
+classes: {'dalle': 0, 'real': 1, 'sd21': 2, 'sd3': 3, 'sd35': 4, 'sdxl': 5}
+train: 8328, val: 1830
+epoch 01/15 | train loss 1.1965 acc 0.5809 | val loss 0.7971 acc 0.7885 f1 0.7854 | 67.8s
+  saved best.pt (val macro-F1 0.7854)
+epoch 02/15 | train loss 0.6997 acc 0.8185 | val loss 0.6735 acc 0.8175 f1 0.8174 | 34.0s
+  saved best.pt (val macro-F1 0.8174)
+epoch 03/15 | train loss 0.5731 acc 0.8691 | val loss 0.6655 acc 0.8246 f1 0.8257 | 33.8s
+  saved best.pt (val macro-F1 0.8257)
+epoch 04/15 | train loss 0.5175 acc 0.8942 | val loss 0.6391 acc 0.8328 f1 0.8339 | 33.8s
+  saved best.pt (val macro-F1 0.8339)
+epoch 05/15 | train loss 0.4692 acc 0.9156 | val loss 0.6353 acc 0.8322 f1 0.8324 | 33.9s
+epoch 06/15 | train loss 0.4314 acc 0.9323 | val loss 0.6740 acc 0.8087 f1 0.8114 | 34.0s
+epoch 07/15 | train loss 0.4099 acc 0.9428 | val loss 0.7173 acc 0.7891 f1 0.7928 | 34.0s
+epoch 08/15 | train loss 0.3928 acc 0.9525 | val loss 0.6385 acc 0.8268 f1 0.8280 | 34.0s
+epoch 09/15 | train loss 0.3740 acc 0.9601 | val loss 0.6747 acc 0.8060 f1 0.8086 | 33.9s
+early stopping at epoch 9
+done. best epoch 4, best val macro-F1 0.8339
+outputs: D:\0±œ…Ë\aid\runs\convnext_spatial

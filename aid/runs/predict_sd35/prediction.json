@@ -1,0 +1,21 @@
+{
+  "image": "D:\\0毕设\\aid\\data\\processed_2k\\test\\sd35\\000001.jpg",
+  "is_fake": true,
+  "real_probability": 0.01106856670230627,
+  "fake_probability": 0.98893141746521,
+  "predicted": "sd35",
+  "top3": [
+    {
+      "class": "sd35",
+      "probability": 0.9511547088623047
+    },
+    {
+      "class": "sd3",
+      "probability": 0.023205284029245377
+    },
+    {
+      "class": "real",
+      "probability": 0.01106856670230627
+    }
+  ]
+}
