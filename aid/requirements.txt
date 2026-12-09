@@ -1,0 +1,16 @@
+# Python 3.12 / Windows
+# NVIDIA GPU（CUDA 12.1）环境；CPU 环境请删掉下面两行 torch，改用：
+#   pip install torch==2.5.1 torchvision==0.20.1
+--extra-index-url https://download.pytorch.org/whl/cu121
+
+torch==2.5.1+cu121
+torchvision==0.20.1+cu121
+
+numpy==2.5.5
+Pillow==13.0.0
+scikit-learn==1.9.1
+matplotlib==3.11.2
+datasets==5.2.0
+pandas==3.1.1
+tqdm==4.70.1
+PyYAML==6.0.3
