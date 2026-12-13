@@ -1,0 +1,29 @@
+{
+  "checkpoint": "D:\\0毕设\\aid\\runs\\openset_sd35_freq\\best.pt",
+  "known_dir": "D:\\0毕设\\aid\\data\\open_set\\without_sd35\\test_known",
+  "unknown_dir": "D:\\0毕设\\aid\\data\\open_set\\without_sd35\\test_unknown",
+  "class_names": [
+    "dalle",
+    "real",
+    "sd21",
+    "sd3",
+    "sdxl"
+  ],
+  "closed_set": {
+    "accuracy": 0.641042345276873,
+    "macro_f1": 0.6391740664664887,
+    "n": 1535
+  },
+  "open_set": {
+    "unknown_auc": 0.5863213402794725,
+    "unknown_ap": 0.20405040620377038,
+    "oscr": 0.432260289233838,
+    "ccr_at_fpr_5": 0.14788273615635178,
+    "n_known": 1535,
+    "n_unknown": 307
+  },
+  "real_vs_unknown": {
+    "auc": 0.9215694596229137,
+    "ap": 0.8938822022601651
+  }
+}

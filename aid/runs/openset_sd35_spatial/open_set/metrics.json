@@ -1,0 +1,29 @@
+{
+  "checkpoint": "D:\\0毕设\\aid\\runs\\openset_sd35_spatial\\best.pt",
+  "known_dir": "D:\\0毕设\\aid\\data\\open_set\\without_sd35\\test_known",
+  "unknown_dir": "D:\\0毕设\\aid\\data\\open_set\\without_sd35\\test_unknown",
+  "class_names": [
+    "dalle",
+    "real",
+    "sd21",
+    "sd3",
+    "sdxl"
+  ],
+  "closed_set": {
+    "accuracy": 0.9035830618892509,
+    "macro_f1": 0.9040666223610172,
+    "n": 1535
+  },
+  "open_set": {
+    "unknown_auc": 0.7868879245403134,
+    "unknown_ap": 0.38568424786232497,
+    "oscr": 0.7492535729822067,
+    "ccr_at_fpr_5": 0.4175895765472313,
+    "n_known": 1535,
+    "n_unknown": 307
+  },
+  "real_vs_unknown": {
+    "auc": 0.9767848995745313,
+    "ap": 0.9758821421922743
+  }
+}
