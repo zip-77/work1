@@ -6,6 +6,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import torch
 
+from model import DualBranchNet
+
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = [
     ("resnet18_both", "ResNet18 dual"),
@@ -34,7 +36,38 @@ for key, label in RUNS:
     params = None
     if ckpt_path.exists():
         ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
-        params = sum(v.numel() for v in ckpt["model_state"].values()) / 1e6
+        a = ckpt["args"]
+        use_spatial = a.get("branch", "both") != "freq"
+        use_freq = a.get("branch", "both") != "spatial"
+        use_aux = a.get("aux_weight", 0.0) > 0
+        model = DualBranchNet(
+            n_classes=len(ckpt["class_names"]),
+            backbone=a.get("backbone", "convnext_tiny"),
+            pretrained=False,
+            use_spatial=use_spatial,
+            use_freq=use_freq,
+            freq_mode=a.get("freq_mode", "legacy"),
+            fusion=a.get("fusion", "concat"),
+            use_aux=use_aux,
+            freq_l2=a.get("freq_l2", False),
+        )
+        # 只统计实际参与前向的参数，不含 BN running stats 等 buffer
+        params = 0
+        for name, p in model.named_parameters():
+            if name.startswith("spatial.") and not use_spatial:
+                continue
+            if name.startswith("freq.") and not use_freq:
+                continue
+            if name.startswith("aux_head.") and not use_aux:
+                continue
+            if name.startswith("proj_s.") and not use_spatial:
+                continue
+            if name.startswith("proj_f.") and not use_freq:
+                continue
+            if name.startswith("gate.") and not (use_spatial and use_freq):
+                continue
+            params += p.numel()
+        params /= 1e6
 
     rob_path = ROOT / "runs" / key / "robustness" / "robustness.json"
     rob = json.loads(rob_path.read_text(encoding="utf-8")) if rob_path.exists() else {}

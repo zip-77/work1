@@ -5,16 +5,22 @@ from pathlib import Path
 import matplotlib.cm as cm
 import numpy as np
 import torch
+import torch.nn.functional as F
 from PIL import Image
 from torchvision import transforms
 
 from model import DualBranchNet
 
 RESAMPLE = getattr(Image, "Resampling", Image).LANCZOS
+EVAL_TF = transforms.Compose([
+    transforms.Resize(256),
+    transforms.CenterCrop(224),
+])
 
 
-def fft_heatmap(img: Image.Image) -> Image.Image:
-    gray = np.asarray(img.convert("L"), dtype=np.float32)
+def spectrum_overlay(img: Image.Image) -> Image.Image:
+    """Input spectrum, NOT a model explanation."""
+    gray = np.asarray(img.convert("L"), dtype=np.float32) / 255.0
     spec = np.fft.fftshift(np.fft.fft2(gray))
     amp = np.log1p(np.abs(spec))
     amp = (amp - amp.min()) / (amp.max() - amp.min() + 1e-8)
@@ -24,11 +30,60 @@ def fft_heatmap(img: Image.Image) -> Image.Image:
     return Image.fromarray((0.55 * base + 0.45 * heat).astype(np.uint8))
 
 
+def overlay_cam(img: Image.Image, cam: np.ndarray) -> Image.Image:
+    heat = (cm.jet(cam)[..., :3] * 255).astype(np.uint8)
+    base = np.asarray(img.resize((224, 224), RESAMPLE), dtype=np.float32)
+    return Image.fromarray((0.55 * base + 0.45 * heat).astype(np.uint8))
+
+
+def predict_with_cam(model, x: torch.Tensor, target: str):
+    if target == "freq" and model.use_freq:
+        layer = model.freq.net[9]
+        layer_name = "freq_branch_last_conv"
+    else:
+        layer = model.spatial[-1]
+        layer_name = "spatial_branch_last_block"
+
+    store = {}
+
+    def forward_hook(_module, _inputs, output):
+        store["act"] = output.detach()
+
+    def backward_hook(_module, _grad_input, grad_output):
+        store["grad"] = grad_output[0].detach()
+
+    h1 = layer.register_forward_hook(forward_hook)
+    h2 = layer.register_full_backward_hook(backward_hook)
+    try:
+        model.zero_grad(set_to_none=True)
+        logits = model(x)
+        probs = torch.softmax(logits.float(), dim=1)[0].detach()
+        pred = int(probs.argmax())
+        logits[0, pred].backward()
+        act = store["act"]
+        grad = store["grad"]
+        weights = grad.mean(dim=(2, 3), keepdim=True)
+        cam = torch.relu((weights * act).sum(dim=1))[0]
+        cam = F.interpolate(
+            cam[None, None], size=(224, 224), mode="bilinear", align_corners=False
+        )[0, 0]
+        cam = cam.cpu().numpy()
+        cam = (cam - cam.min()) / (cam.max() - cam.min() + 1e-8)
+    finally:
+        h1.remove()
+        h2.remove()
+    return probs.cpu().numpy(), cam, layer_name
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ckpt", default=r"D:\0毕设\aid\runs\dual_2k\best.pt")
+    ap.add_argument("--ckpt", default=r"D:\0毕设\aid\runs\convnext_legacy_robust\best.pt")
     ap.add_argument("--image", required=True)
     ap.add_argument("--out", default=r"D:\0毕设\aid\runs\predict")
+    ap.add_argument(
+        "--cam-target", default="auto", choices=["auto", "freq", "spatial"],
+        help="Grad-CAM target branch; auto uses frequency when available",
+    )
     args = ap.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -51,15 +106,14 @@ def main() -> None:
     model.eval()
 
     image = Image.open(args.image).convert("RGB")
-    tf = transforms.Compose([
-        transforms.Resize(256),
-        transforms.CenterCrop(224),
-        transforms.ToTensor(),
-    ])
-    x = tf(image).unsqueeze(0).to(device)
+    base = EVAL_TF(image)
+    x = transforms.ToTensor()(base).unsqueeze(0).to(device)
 
-    with torch.inference_mode():
-        probs = torch.softmax(model(x).float(), dim=1)[0].cpu().numpy()
+    target = args.cam_target
+    if target == "auto":
+        target = "freq" if model.use_freq else "spatial"
+    with torch.enable_grad():
+        probs, cam, layer_name = predict_with_cam(model, x, target)
 
     real_idx = class_names.index("real")
     top = probs.argsort()[::-1]
@@ -73,13 +127,21 @@ def main() -> None:
             {"class": class_names[int(i)], "probability": float(probs[i])}
             for i in top[:3]
         ],
+        "explanation": {
+            "method": "grad_cam",
+            "target": target,
+            "layer": layer_name,
+            "image": "gradcam.png",
+        },
+        "spectrum": "spectrum.png",
     }
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "prediction.json", "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
-    fft_heatmap(image).save(out / "heatmap.png")
+    overlay_cam(base, cam).save(out / "gradcam.png")
+    spectrum_overlay(base).save(out / "spectrum.png")
 
     print(json.dumps(result, ensure_ascii=False, indent=2))
     print(f"outputs: {out}")

@@ -19,26 +19,34 @@ from sklearn.metrics import (
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
-from torchvision import datasets
+from torchvision import datasets, transforms
+
+EVAL_TF = transforms.Compose([
+    transforms.Resize(256),
+    transforms.CenterCrop(224),
+])
 
 
 def radial_spectrum(path: str, bins: int) -> np.ndarray:
-    img = Image.open(path).convert("L")
-    arr = np.asarray(img, dtype=np.float32) / 255.0
-    h, w = arr.shape
-    spec = np.fft.fftshift(np.fft.fft2(arr))
+    # 与 CNN 完全一致的输入：Resize(256) + CenterCrop(224)
+    img = EVAL_TF(Image.open(path).convert("RGB"))
+    rgb = np.asarray(img, dtype=np.float32) / 255.0
+    gray = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
+
+    h, w = gray.shape
+    spec = np.fft.fftshift(np.fft.fft2(gray))
     power = np.abs(spec) ** 2
 
     cy, cx = h // 2, w // 2
     yy, xx = np.ogrid[:h, :w]
     radius = np.sqrt((yy - cy) ** 2 + (xx - cx) ** 2)
-    rmax = min(cy, cx)
+    # 角部最大半径是 sqrt(cy^2+cx^2)，不能用 min(cy,cx) 丢掉 r > 112 的频点
+    rmax = float(np.hypot(h / 2.0, w / 2.0))
     edges = np.linspace(0, rmax, bins + 1)
-    idx = np.digitize(radius.ravel(), edges) - 1
+    idx = np.clip(np.digitize(radius.ravel(), edges) - 1, 0, bins - 1)
 
-    valid = (idx >= 0) & (idx < bins)
-    sums = np.bincount(idx[valid], weights=power.ravel()[valid], minlength=bins)
-    counts = np.bincount(idx[valid], minlength=bins)
+    sums = np.bincount(idx, weights=power.ravel(), minlength=bins)
+    counts = np.bincount(idx, minlength=bins)
     curve = sums / np.maximum(counts, 1)
     curve = np.log1p(curve)
     curve = curve - curve.mean()
@@ -146,11 +154,12 @@ def main() -> None:
     plt.close(fig)
 
     fig, ax = plt.subplots(figsize=(8, 4.5))
-    freqs = np.linspace(0, 0.5, args.bins)
+    # 224x224 图像的对角最大归一化频率为 sqrt(0.5^2+0.5^2)
+    freqs = np.linspace(0, np.sqrt(0.5), args.bins)
     for i, name in enumerate(classes):
         curve = x_train[y_train == i].mean(axis=0)
         ax.plot(freqs, curve, label=name)
-    ax.set_xlabel("normalized frequency")
+    ax.set_xlabel("normalized frequency (cycles/pixel)")
     ax.set_ylabel("mean log radial power (centered)")
     ax.set_title("Per-class mean radial spectrum")
     ax.grid(alpha=0.3)
