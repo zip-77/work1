@@ -112,7 +112,30 @@ python src/radial_svm.py --data data/processed_2k --out runs/radial_svm --bins 6
 
 数据位于 `数据/GenImage`，已解压到 `aid/data/genimage/<generator>/{ai,nature}`。评测脚本为 `src/evaluate_cross_dataset.py`，每类取 1000 张（Midjourney 可用 ai 为 928 张）。
 
-> 数据说明：BigGAN、VQDM 的 val 完整（6000/6000）；Midjourney、SD1.4、SD1.5 分卷中有大量 0 字节文件，已剔除后使用可用子集；GLIDE 尚未下载，因此 L3 中暂缺 GLIDE。建议重新下载损坏分卷后复跑。
+> 数据说明：BigGAN、VQDM 的 val 完整（6000/6000）；Midjourney、SD1.4、SD1.5 目前只下载了前 3 卷 + 最后一卷，val/ai 分散在缺失的中间卷上，因此只有部分可用。0 字节文件是缺失分卷上的条目的占位，不是图片损坏。GLIDE 尚未下载，因此 L3 中暂缺 GLIDE。
+
+### 省空间方案：只补 val 所需的卷
+
+不必下载整套分卷。按 ZIP64 中央目录中的卷分布，补全 val 只需要 4 个卷：
+
+| 生成器 | 已有 val/ai | 缺失 val/ai | 需要补的分卷 |
+|---|---:|---:|---|
+| Midjourney | 928 | 5072 | `.z69`、`.z70` |
+| SD 1.4 | 4707 | 1293 | `.z29` |
+| SD 1.5 | 1643 | 6357 | `.z30` |
+| BigGAN | 6000 | 0 | 无需补 |
+| VQDM | 6000 | 0 | 无需补 |
+
+下载后可用单卷提取脚本，直接按中央目录的 local header offset 提取 val，不需要其他分卷，也不依赖 7za 整包解压：
+
+```bash
+python scripts/extract_genimage_volume.py \
+  --volume "D:/0毕设/数据/GenImage/Midjourney/imagenet_midjourney.z69" \
+  --generator Midjourney --out data/genimage
+# 同样处理 .z70 / SD1.4 .z29 / SD1.5 .z30；提取完可删除对应分卷
+```
+
+如果只做当前 1000/class 协议：SD1.4（4707）和 SD1.5（1643）已经够用，只有 Midjourney 是 928；加 `--balance-classes` 可按 `min(ai, nature)` 平衡（Midjourney 928 vs 928），AUC 不受类别比例影响，无需补卷。完整 val 提取完后，可删除或外置 `数据/GenImage` 的 49GB 原始分卷，只保留 `aid/data/genimage`。
 
 ### L2 语义控制 + L3 跨生成器（clean）
 
@@ -252,6 +275,7 @@ McNemar 检验：
 │   │   ├── prepare_open_set.py  # 留一生成器数据划分
 │   │   ├── run_open_set.sh      # 3 folds × 3 branches 开集实验
 │   │   ├── extract_genimage_val.py # 用 7za 解压 GenImage val
+│   │   ├── extract_genimage_volume.py # 从单个指定分卷提取 val
 │   │   ├── run_cross_dataset.sh # L2–L5 跨数据集评测
 │   │   └── run_block_dct.sh     # AIDE 式块级 DCT 实验
 │   ├── requirements.txt

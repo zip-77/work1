@@ -16,10 +16,12 @@ RESAMPLE = getattr(Image, "Resampling", Image).LANCZOS
 
 
 class GenImageDataset(Dataset):
-    def __init__(self, root: Path, tf, condition: str, max_per_class: int = 0):
+    def __init__(self, root: Path, tf, condition: str, max_per_class: int = 0,
+                 balance_classes: bool = False):
         self.tf = tf
         self.condition = condition
         self.samples = []
+        per_class = {}
         for cls, label in [("ai", 1), ("nature", 0)]:
             files = []
             for p in sorted((root / cls).iterdir()):
@@ -29,9 +31,19 @@ class GenImageDataset(Dataset):
                     head = f.read(12)
                 if head.startswith(b"\x89PNG") or head[:2] == b"\xff\xd8":
                     files.append(p)
+            per_class[cls] = files
+        if balance_classes:
+            n = min(len(per_class["ai"]), len(per_class["nature"]))
             if max_per_class > 0:
-                files = files[:max_per_class]
-            self.samples.extend((p, label) for p in files)
+                n = min(n, max_per_class)
+            per_class["ai"] = per_class["ai"][:n]
+            per_class["nature"] = per_class["nature"][:n]
+        else:
+            for cls in per_class:
+                if max_per_class > 0:
+                    per_class[cls] = per_class[cls][:max_per_class]
+        for cls, label in [("ai", 1), ("nature", 0)]:
+            self.samples.extend((p, label) for p in per_class[cls])
 
     def __len__(self):
         return len(self.samples)
@@ -84,6 +96,7 @@ def main() -> None:
     ap.add_argument("--generators", nargs="+", default=None)
     ap.add_argument("--conditions", nargs="+", default=["clean"])
     ap.add_argument("--max-per-class", type=int, default=2000)
+    ap.add_argument("--balance-classes", action="store_true")
     ap.add_argument("--batch", type=int, default=64)
     ap.add_argument("--workers", type=int, default=4)
     args = ap.parse_args()
@@ -118,7 +131,9 @@ def main() -> None:
     results = {}
     for gen in gens:
         for cond in args.conditions:
-            ds = GenImageDataset(root / gen, tf, cond, args.max_per_class)
+            ds = GenImageDataset(
+                root / gen, tf, cond, args.max_per_class, args.balance_classes
+            )
             loader = DataLoader(
                 ds, batch_size=args.batch, shuffle=False,
                 num_workers=args.workers, pin_memory=True,
