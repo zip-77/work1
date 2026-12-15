@@ -26,6 +26,10 @@ run_eval spatial_clean convnext_spatial_robust --generators $GENS --conditions c
 run_eval dual_clean convnext_legacy_robust --generators $GENS --conditions clean
 run_eval freq_clean convnext_freq_robust_s42 --generators $GENS --conditions clean
 
+if [ -f "runs/convnext_block_dct/best.pt" ]; then
+  run_eval block_dct_clean convnext_block_dct --generators $GENS --conditions clean
+fi
+
 # L4: Midjourney + recompression
 run_eval dual_midjourney_degraded convnext_legacy_robust \
   --generators Midjourney \

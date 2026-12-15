@@ -110,59 +110,48 @@ python src/radial_svm.py --data data/processed_2k --out runs/radial_svm --bins 6
 
 ## 跨数据集评测（GenImage val）
 
-数据位于 `数据/GenImage`，已解压到 `aid/data/genimage/<generator>/{ai,nature}`。评测脚本为 `src/evaluate_cross_dataset.py`，每类取 1000 张（Midjourney 可用 ai 为 928 张）。
+数据位于 `数据/GenImage`，已解压到 `aid/data/genimage/<generator>/{ai,nature}`。评测脚本为 `src/evaluate_cross_dataset.py`，每类取 1000 张。
 
-> 数据说明：BigGAN、VQDM 的 val 完整（6000/6000）；Midjourney、SD1.4、SD1.5 目前只下载了前 3 卷 + 最后一卷，val/ai 分散在缺失的中间卷上，因此只有部分可用。0 字节文件是缺失分卷上的条目的占位，不是图片损坏。GLIDE 尚未下载，因此 L3 中暂缺 GLIDE。
+> 数据说明：val 已补全。Midjourney 6000/6000、SD1.4 6000/6000、SD1.5 8000/8000、BigGAN 6000/6000、VQDM 6000/6000。GLIDE 尚未下载，因此 L3 中暂缺 GLIDE。此前缺失的只是中间分卷，已通过单卷提取补齐（Midjourney `.z69/.z70`、SD1.4 `.z29`、SD1.5 `.z30`）。
 
-### 省空间方案：只补 val 所需的卷
+### 单卷提取脚本
 
-不必下载整套分卷。按 ZIP64 中央目录中的卷分布，补全 val 只需要 4 个卷：
-
-| 生成器 | 已有 val/ai | 缺失 val/ai | 需要补的分卷 |
-|---|---:|---:|---|
-| Midjourney | 928 | 5072 | `.z69`、`.z70` |
-| SD 1.4 | 4707 | 1293 | `.z29` |
-| SD 1.5 | 1643 | 6357 | `.z30` |
-| BigGAN | 6000 | 0 | 无需补 |
-| VQDM | 6000 | 0 | 无需补 |
-
-下载后可用单卷提取脚本，直接按中央目录的 local header offset 提取 val，不需要其他分卷，也不依赖 7za 整包解压：
+如果以后仍只需部分数据，不必下载整套分卷。`scripts/extract_genimage_volume.py` 会按中央目录的 local header offset 直接从指定分卷提取 val，并自动衔接下一卷读取跨卷数据：
 
 ```bash
 python scripts/extract_genimage_volume.py \
   --volume "D:/0毕设/数据/GenImage/Midjourney/imagenet_midjourney.z69" \
   --generator Midjourney --out data/genimage
-# 同样处理 .z70 / SD1.4 .z29 / SD1.5 .z30；提取完可删除对应分卷
 ```
 
-如果只做当前 1000/class 协议：SD1.4（4707）和 SD1.5（1643）已经够用，只有 Midjourney 是 928；加 `--balance-classes` 可按 `min(ai, nature)` 平衡（Midjourney 928 vs 928），AUC 不受类别比例影响，无需补卷。完整 val 提取完后，可删除或外置 `数据/GenImage` 的 49GB 原始分卷，只保留 `aid/data/genimage`。
+完整 val 提取完后，可删除或外置 `数据/GenImage` 的原始分卷，只保留 `aid/data/genimage`。
 
 ### L2 语义控制 + L3 跨生成器（clean）
 
 | 生成器 | spatial AUC | dual AUC | freq AUC | block-DCT AUC |
 |---|---:|---:|---:|---:|
-| stable_diffusion_v_1_4 | 0.8080 | **0.8148** | 0.5840 | 0.8147 |
-| stable_diffusion_v_1_5 | 0.7392 | 0.7425 | 0.5366 | **0.7628** |
-| Midjourney | 0.7112 | **0.7223** | 0.4192 | 0.7082 |
+| stable_diffusion_v_1_4 | **0.8009** | 0.7995 | 0.5893 | 0.7949 |
+| stable_diffusion_v_1_5 | 0.7801 | **0.7875** | 0.5488 | 0.7773 |
+| Midjourney | 0.7382 | **0.7561** | 0.5082 | 0.7406 |
 | BigGAN | 0.5362 | 0.5693 | 0.5377 | **0.5954** |
 | VQDM | **0.5402** | 0.5268 | 0.4443 | 0.5163 |
 
-- **L2 预期 AUC 0.95+ 没有达到**：SD1.4 上双分支只有 0.8148。说明 Twitter_AI 上训练出的模型存在明显的源域/压缩域偏移，不能直接零样本迁移到 GenImage 的干净 PNG。
-- 频域单分支在跨数据集上更差（0.42–0.58），再次说明全局频域特征不具备跨域泛化能力。
-- 双分支在 SD1.4/1.5、Midjourney、BigGAN 上略高于空间分支（+0.3–3.3pp），但在 VQDM 上更低（−1.3pp），没有一致优势。
-- block-DCT 在 BigGAN/SD1.5 上略好（0.5954 / 0.7628），但在 Midjourney/VQDM 上更差，整体仍没有稳定优势。
+- **L2 预期 AUC 0.95+ 没有达到**：SD1.4 上空间 0.8009、双分支 0.7995。说明 Twitter_AI 上训练出的模型存在明显的源域/压缩域偏移，不能直接零样本迁移到 GenImage 的干净 PNG。
+- 频域单分支在跨数据集上更差（0.44–0.59），再次说明全局频域特征不具备跨域泛化能力。
+- 双分支在 SD1.5、Midjourney、BigGAN 上高于空间（+0.7–3.3pp），但在 SD1.4（−0.1pp）和 VQDM（−1.3pp）上更低，没有一致优势。
+- block-DCT 在 BigGAN 上最好（0.5954），其余与空间/双分支接近或更低，整体仍没有稳定优势。
 
 ### L4 Midjourney 重压缩（dual）
 
 | 条件 | AUC | AP | acc |
 |---|---:|---:|---:|
-| clean | 0.7223 | 0.7301 | 0.5239 |
-| jpeg90 | 0.7642 | 0.7605 | 0.5555 |
-| jpeg70 | 0.7620 | 0.7501 | 0.5752 |
-| jpeg50 | 0.7481 | 0.7289 | 0.5882 |
-| blur1.0 | 0.7744 | 0.7731 | 0.5674 |
+| clean | 0.7561 | 0.7613 | 0.5495 |
+| jpeg90 | 0.7938 | 0.7908 | 0.5810 |
+| jpeg70 | 0.7922 | 0.7838 | 0.6040 |
+| jpeg50 | 0.7807 | 0.7682 | 0.6160 |
+| blur1.0 | 0.8057 | 0.8047 | 0.5920 |
 
-重压缩后 AUC 反而略有上升（0.722 → 0.764–0.774）。这与“模型部分依赖压缩统计”一致：GenImage 干净 PNG 与训练时的 Twitter/JPEG 分布不一致，重压缩反而把测试图拉回训练分布。这进一步说明域偏移/压缩捷径是跨数据集掉点的主要原因。
+重压缩后 AUC 反而略有上升（0.756 → 0.781–0.806）。这与“模型部分依赖压缩统计”一致：GenImage 干净 PNG 与训练时的 Twitter/JPEG 分布不一致，重压缩反而把测试图拉回训练分布。这进一步说明域偏移/压缩捷径是跨数据集掉点的主要原因。
 
 ### L5 机制验证
 
@@ -176,10 +165,10 @@ python scripts/extract_genimage_volume.py \
 
 | 配置 | 6 类 acc | Macro-F1 | 真伪 AUC | 鲁棒均值 | jpeg50 | BigGAN AUC | SD1.5 AUC |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| legacy + aug（对照） | **0.9007** | **0.9011** | **0.9972** | **0.8832** | **0.8737** | 0.5693 | 0.7425 |
-| block_dct + aug | 0.8985 | 0.8991 | 0.9968 | 0.8800 | 0.8730 | 0.5954 | 0.7628 |
+| legacy + aug（对照） | **0.9007** | **0.9011** | **0.9972** | **0.8832** | **0.8737** | 0.5693 | 0.7875 |
+| block_dct + aug | 0.8985 | 0.8991 | 0.9968 | 0.8800 | 0.8730 | **0.5954** | 0.7773 |
 
-结论：AIDE 式块级 DCT 在 BigGAN/SD1.5 上略有提升，但在闭集、鲁棒性和 Midjourney/VQDM 上没有一致优势；说明“块级 DCT 表示”不是当前数据上的瓶颈，频域分支的问题更可能是训练分布/压缩域偏移。
+结论：AIDE 式块级 DCT 只在 BigGAN 上略好，在闭集、鲁棒性、SD1.5/Midjourney/VQDM 上没有一致优势；说明“块级 DCT 表示”不是当前数据上的瓶颈，频域分支的问题更可能是训练分布/压缩域偏移。
 
 复现：
 
@@ -482,7 +471,7 @@ python src/smoke_test.py
 2. **频域的真实作用**：修正输入口径和半径后，径向谱/SVM 与纯频率分支的真伪 AUC 约 0.90，但 6 类溯源只有 0.51–0.57；频域适合做真伪辅助和 Grad-CAM，不适合做 6 类溯源或开集主特征。
 3. **退化增广是当前主增益**：已加入 JPEG(30–100)、高斯模糊(σ 0–3)，并去掉 ColorJitter；jpeg50 从 0.267 提升到 0.879，3 seed 稳定，这是本轮最可靠的改动。
 4. **开集实验已完成**：留一生成器 3 folds × 3 branches，unknown AUROC 约 0.77、OSCR 约 0.73；频域没有优势，开集本身仍有较大提升空间。
-5. **跨数据集已做，域偏移明显**：GenImage SD1.4 上双分支 AUC 只有 0.8148（预期 0.95+）；Midjourney 重压缩后 AUC 反而从 0.722 升到 0.764–0.774，说明模型部分依赖压缩统计。BigGAN/VQDM 跨家族接近随机（0.53–0.57）。需要重新下载损坏分卷、补 GLIDE 和 UniversalFakeDetect 后再验证。
+5. **跨数据集已做，域偏移明显**：GenImage SD1.4 上双分支 AUC 只有 0.7995（预期 0.95+）；Midjourney 重压缩后 AUC 反而从 0.756 升到 0.781–0.806，说明模型部分依赖压缩统计。BigGAN/VQDM 跨家族接近随机（0.53–0.57）。val 已补全；仍需补 GLIDE 和 UniversalFakeDetect 验证。
 6. **AIDE 块级 DCT 已试**：闭集 0.8985、鲁棒均值 0.8800，与 legacy 0.9007/0.8832 持平；跨数据集只在 BigGAN/SD1.5 略好，没有一致提升。
 7. **ReTD VAE 重建残差尚未做**：需要下载 SD VAE 权重并离线缓存残差图，按计划放到最后。
 8. **系统端代码未纳入仓库**：已完成 `docs/第5章_系统设计与实现.md` 与 `system/schema.sql`；Vue + Spring Boot + FastAPI 代码待实现。

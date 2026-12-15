@@ -1,4 +1,5 @@
 import argparse
+import mmap
 import struct
 import zlib
 from pathlib import Path
@@ -51,15 +52,72 @@ def read_central_directory(final_zip: Path):
     return entries_list, total_disks
 
 
+def volume_chain(volume: Path):
+    chain = [volume]
+    if volume.suffix == ".zip":
+        return chain
+    if volume.suffix.startswith(".z") and volume.suffix[2:].isdigit():
+        n = int(volume.suffix[2:])
+        p = volume
+        while True:
+            nxt = p.with_suffix(f".z{n + 1:02d}")
+            if nxt.exists():
+                chain.append(nxt)
+                p = nxt
+                n += 1
+                continue
+            z = p.with_suffix(".zip")
+            if z.exists() and z != p:
+                chain.append(z)
+            break
+    return chain
+
+
+class ChainReader:
+    def __init__(self, paths):
+        self.files = []
+        self.maps = []
+        self.starts = []
+        total = 0
+        for p in paths:
+            f = open(p, "rb")
+            mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+            self.files.append(f)
+            self.maps.append(mm)
+            self.starts.append(total)
+            total += len(mm)
+        self.total = total
+
+    def read(self, offset: int, length: int) -> bytes:
+        if offset < 0 or offset + length > self.total:
+            raise RuntimeError(
+                f"read out of chain range: off={offset} len={length} total={self.total}"
+            )
+        out = bytearray()
+        end = offset + length
+        for start, mm in zip(self.starts, self.maps):
+            part_end = start + len(mm)
+            if offset < part_end and end > start:
+                a = max(offset, start) - start
+                b = min(end, part_end) - start
+                out += mm[a:b]
+        return bytes(out)
+
+    def close(self):
+        for mm in self.maps:
+            mm.close()
+        for f in self.files:
+            f.close()
+
+
 def extract_from_volume(volume: Path, final_zip: Path, out_root: Path, gen: str,
                         disk_index=None, max_per_class=0):
     entries, total_disks = read_central_directory(final_zip)
     if disk_index is None:
-        suffix = volume.suffix
-        if suffix == ".zip":
+        if volume.suffix == ".zip":
             disk_index = total_disks - 1
-        elif suffix.startswith(".z") and suffix[2:].isdigit():
-            disk_index = int(suffix[2:]) - 1
+        elif volume.suffix.startswith(".z") and volume.suffix[2:].isdigit():
+            disk_index = int(volume.suffix[2:]) - 1
         else:
             raise ValueError(f"cannot infer disk index for {volume.name}")
 
@@ -79,26 +137,32 @@ def extract_from_volume(volume: Path, final_zip: Path, out_root: Path, gen: str,
         counts[cls] += 1
         todo.append((e, cls))
 
-    blob = volume.read_bytes()
+    chain = volume_chain(volume)
+    print(f"{volume.name}: chain={[p.name for p in chain]}, disk={disk_index}, entries={len(todo)}")
+    reader = ChainReader(chain)
     written = 0
-    for e, cls in todo:
-        off = e["lhoff"]
-        if blob[off:off + 4] != b"PK\x03\x04":
-            raise RuntimeError(
-                f"local header missing at {off} for {e['name']} in {volume.name}"
-            )
-        nlen, elen = struct.unpack("<HH", blob[off + 26:off + 30])
-        start = off + 30 + nlen + elen
-        raw = blob[start:start + e["csize"]]
-        if e["method"] == 8:
-            raw = zlib.decompress(raw, -15)
-        elif e["method"] != 0:
-            raise RuntimeError(f"unsupported method {e['method']}")
-        dst = out_root / gen / cls / Path(e["name"]).name
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        dst.write_bytes(raw)
-        written += 1
-    print(f"{volume.name}: disk={disk_index}, extracted={written}, by_class={counts}")
+    try:
+        for e, cls in todo:
+            off = e["lhoff"]
+            header = reader.read(off, 30)
+            if header[:4] != b"PK\x03\x04":
+                raise RuntimeError(
+                    f"local header missing at {off} for {e['name']} in {volume.name}"
+                )
+            nlen, elen = struct.unpack("<HH", header[26:30])
+            start = off + 30 + nlen + elen
+            raw = reader.read(start, e["csize"])
+            if e["method"] == 8:
+                raw = zlib.decompress(raw, -15)
+            elif e["method"] != 0:
+                raise RuntimeError(f"unsupported method {e['method']}")
+            dst = out_root / gen / cls / Path(e["name"]).name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(raw)
+            written += 1
+    finally:
+        reader.close()
+    print(f"{volume.name}: extracted={written}, by_class={counts}")
 
 
 def main():
