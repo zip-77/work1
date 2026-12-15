@@ -11,6 +11,7 @@ env/
 
 # ---------- 大数据集与离线安装包 ----------
 数据/Twitter_AI/
+数据/GenImage/
 aid/data/
 aid/wheels/
 

@@ -112,7 +112,7 @@ def main() -> None:
     ap.add_argument("--aug", default="basic", choices=["basic", "robust"])
     ap.add_argument(
         "--freq-mode", default="legacy",
-        choices=["legacy", "laplacian", "laplacian_srm", "guided"],
+        choices=["legacy", "laplacian", "laplacian_srm", "guided", "block_dct"],
     )
     ap.add_argument("--fusion", default="concat", choices=["concat", "gated"])
     ap.add_argument("--aux-weight", type=float, default=0.0)

@@ -24,6 +24,7 @@ RUNS = [
     ("convnext_gate_noaux", "ConvNeXt Gated+aug"),
     ("convnext_gate", "ConvNeXt Gated+aug+aux"),
     ("convnext_srm_gate", "ConvNeXt SRM+aug+aux"),
+    ("convnext_block_dct", "ConvNeXt block-DCT"),
 ]
 
 rows = []

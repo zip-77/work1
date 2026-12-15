@@ -49,13 +49,20 @@ class FreqBranch(nn.Module):
     """FFT log-amplitude + high-pass residual + DCT high-frequency map.
 
     freq_mode:
-      legacy        FFT + box high-pass + DCT (original implementation)
-      laplacian     FFT + 4-neighbour Laplacian + DCT
-      laplacian_srm FFT + Laplacian + DCT + 3 SRM high-pass filters
-      guided        FFT + self-guided-filter detail + DCT
+      legacy        FFT + box high-pass + global DCT (original implementation)
+      laplacian     FFT + 4-neighbour Laplacian + global DCT
+      laplacian_srm FFT + Laplacian + global DCT + 3 SRM high-pass filters
+      guided        FFT + self-guided-filter detail + global DCT
+      block_dct     FFT + Laplacian + AIDE-style block-level DCT low/high maps
     """
 
-    IN_CHANNELS = {"legacy": 3, "laplacian": 3, "laplacian_srm": 6, "guided": 3}
+    IN_CHANNELS = {
+        "legacy": 3,
+        "laplacian": 3,
+        "laplacian_srm": 6,
+        "guided": 3,
+        "block_dct": 4,
+    }
 
     def __init__(self, out_dim: int = 256, freq_mode: str = "legacy"):
         super().__init__()
@@ -91,6 +98,32 @@ class FreqBranch(nn.Module):
         mat = self._dct_cache[key]
         return mat @ x @ mat.t()
 
+    def _block_dct_maps(self, gray: torch.Tensor, patch: int = 16):
+        b, _, h, w = gray.shape
+        gh, gw = h // patch, w // patch
+        x = gray[:, :, :gh * patch, :gw * patch]
+        patches = F.unfold(x, kernel_size=patch, stride=patch).transpose(1, 2)
+        patches = patches.view(b, -1, patch, patch)
+        key = (patch, gray.device, gray.dtype)
+        if key not in self._dct_cache:
+            self._dct_cache[key] = _dct_matrix(patch, gray.device, gray.dtype)
+        mat = self._dct_cache[key]
+        coeff = mat @ patches @ mat.t()
+        energy = torch.log1p(coeff.abs())
+        idx = torch.arange(patch, device=gray.device)
+        s = idx[:, None] + idx[None, :]
+        low_mask = (s < patch // 2).to(energy.dtype)
+        high_mask = (s >= patch).to(energy.dtype)
+        low = (energy * low_mask).sum((-2, -1)) / low_mask.sum()
+        high = (energy * high_mask).sum((-2, -1)) / high_mask.sum()
+        low = F.interpolate(
+            low.view(b, 1, gh, gw), size=(h, w), mode="bilinear", align_corners=False
+        )
+        high = F.interpolate(
+            high.view(b, 1, gh, gw), size=(h, w), mode="bilinear", align_corners=False
+        )
+        return _standardize(low), _standardize(high)
+
     def _guided_filter(self, x: torch.Tensor, radius: int = 4, eps: float = 1e-2):
         kernel = 2 * radius + 1
         mean = F.avg_pool2d(x, kernel, 1, radius)
@@ -106,6 +139,11 @@ class FreqBranch(nn.Module):
 
         spec = torch.fft.fftshift(torch.fft.fft2(gray, norm="ortho"), dim=(-2, -1))
         amp = _standardize(torch.log1p(spec.abs()))
+
+        if self.freq_mode == "block_dct":
+            high_pass = _standardize(F.conv2d(gray, self.lap_kernel, padding=1))
+            block_low, block_high = self._block_dct_maps(gray)
+            return self.net(torch.cat([amp, high_pass, block_low, block_high], dim=1))
 
         if self.freq_mode == "legacy":
             high_pass = gray - F.avg_pool2d(gray, 5, 1, 2)

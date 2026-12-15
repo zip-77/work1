@@ -108,6 +108,74 @@ python src/radial_svm.py --data data/processed_2k --out runs/radial_svm --bins 6
 
 输出 `metrics.json`、`confusion_matrix.png`、`radial_spectra.png`。
 
+## 跨数据集评测（GenImage val）
+
+数据位于 `数据/GenImage`，已解压到 `aid/data/genimage/<generator>/{ai,nature}`。评测脚本为 `src/evaluate_cross_dataset.py`，每类取 1000 张（Midjourney 可用 ai 为 928 张）。
+
+> 数据说明：BigGAN、VQDM 的 val 完整（6000/6000）；Midjourney、SD1.4、SD1.5 分卷中有大量 0 字节文件，已剔除后使用可用子集；GLIDE 尚未下载，因此 L3 中暂缺 GLIDE。建议重新下载损坏分卷后复跑。
+
+### L2 语义控制 + L3 跨生成器（clean）
+
+| 生成器 | spatial AUC | dual AUC | freq AUC | block-DCT AUC |
+|---|---:|---:|---:|---:|
+| stable_diffusion_v_1_4 | 0.8080 | **0.8148** | 0.5840 | 0.8147 |
+| stable_diffusion_v_1_5 | 0.7392 | 0.7425 | 0.5366 | **0.7628** |
+| Midjourney | 0.7112 | **0.7223** | 0.4192 | 0.7082 |
+| BigGAN | 0.5362 | 0.5693 | 0.5377 | **0.5954** |
+| VQDM | **0.5402** | 0.5268 | 0.4443 | 0.5163 |
+
+- **L2 预期 AUC 0.95+ 没有达到**：SD1.4 上双分支只有 0.8148。说明 Twitter_AI 上训练出的模型存在明显的源域/压缩域偏移，不能直接零样本迁移到 GenImage 的干净 PNG。
+- 频域单分支在跨数据集上更差（0.42–0.58），再次说明全局频域特征不具备跨域泛化能力。
+- 双分支在 SD1.4/1.5、Midjourney、BigGAN 上略高于空间分支（+0.3–3.3pp），但在 VQDM 上更低（−1.3pp），没有一致优势。
+- block-DCT 在 BigGAN/SD1.5 上略好（0.5954 / 0.7628），但在 Midjourney/VQDM 上更差，整体仍没有稳定优势。
+
+### L4 Midjourney 重压缩（dual）
+
+| 条件 | AUC | AP | acc |
+|---|---:|---:|---:|
+| clean | 0.7223 | 0.7301 | 0.5239 |
+| jpeg90 | 0.7642 | 0.7605 | 0.5555 |
+| jpeg70 | 0.7620 | 0.7501 | 0.5752 |
+| jpeg50 | 0.7481 | 0.7289 | 0.5882 |
+| blur1.0 | 0.7744 | 0.7731 | 0.5674 |
+
+重压缩后 AUC 反而略有上升（0.722 → 0.764–0.774）。这与“模型部分依赖压缩统计”一致：GenImage 干净 PNG 与训练时的 Twitter/JPEG 分布不一致，重压缩反而把测试图拉回训练分布。这进一步说明域偏移/压缩捷径是跨数据集掉点的主要原因。
+
+### L5 机制验证
+
+- 频谱对比图：`runs/cross_dataset/genimage_spectra.png`（BigGAN / VQDM 的 ai 与 nature 径向谱）。BigGAN ai 在 0.05–0.4 cycles/pixel 明显高于 nature，>0.5 后低于 nature；VQDM 则整体更低，说明频谱差异确实存在。
+- 消融：BigGAN 上 dual 0.5693 vs spatial 0.5362（+3.3pp），VQDM 上 dual 0.5268 vs spatial 0.5402（−1.3pp），freq 单分支分别 0.5377 / 0.4443。
+- 结论：**没有观察到“融合在周期伪影类上更好”的一致证据**；频域分支在跨域上仍是最弱的一环。
+
+## AIDE 式块级 DCT
+
+在 `FreqBranch` 中新增 `freq_mode=block_dct`：将灰度图切成 16×16 非重叠 patch，对每个 patch 做 DCT，分别计算低/中频带（i+j < 8）和高频带（i+j ≥ 16）的 log 幅度均值，得到两张 patch 网格能量图并插值回原尺寸；再与 FFT log 幅度谱、4 邻域 Laplacian 拼接成 4 通道输入。
+
+| 配置 | 6 类 acc | Macro-F1 | 真伪 AUC | 鲁棒均值 | jpeg50 | BigGAN AUC | SD1.5 AUC |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| legacy + aug（对照） | **0.9007** | **0.9011** | **0.9972** | **0.8832** | **0.8737** | 0.5693 | 0.7425 |
+| block_dct + aug | 0.8985 | 0.8991 | 0.9968 | 0.8800 | 0.8730 | 0.5954 | 0.7628 |
+
+结论：AIDE 式块级 DCT 在 BigGAN/SD1.5 上略有提升，但在闭集、鲁棒性和 Midjourney/VQDM 上没有一致优势；说明“块级 DCT 表示”不是当前数据上的瓶颈，频域分支的问题更可能是训练分布/压缩域偏移。
+
+复现：
+
+```bash
+python src/train.py --data data/processed_2k --out runs/convnext_block_dct \
+  --backbone convnext_tiny --branch both --freq-mode block_dct \
+  --fusion concat --aug robust --epochs 15 --batch 32 --workers 4 --seed 42
+```
+
+复现：
+
+```bash
+python src/evaluate_cross_dataset.py --ckpt runs/convnext_legacy_robust/best.pt \
+  --root data/genimage --out runs/cross_dataset/dual_clean --max-per-class 1000
+python src/summarize_cross_dataset.py
+python src/genimage_spectra.py --root data/genimage --generators BigGAN VQDM \
+  --out runs/cross_dataset/genimage_spectra.png
+```
+
 ## 优化实验与归因
 
 2×2 消融（单 seed，融合方式 × 训练增广，均不加辅助头）：
@@ -169,8 +237,11 @@ McNemar 检验：
 │   │   ├── export_data.py       # 原始数据导出与分组划分
 │   │   ├── radial_svm.py        # 径向谱 + SVM 频域信息诊断
 │   │   ├── evaluate_open_set.py # 留一生成器开集评测（AUROC/OSCR）
+│   │   ├── evaluate_cross_dataset.py # GenImage 跨数据集评测
+│   │   ├── genimage_spectra.py  # GenImage 径向谱对比图
 │   │   ├── summarize_seeds.py   # 3 seed 均值±标准差
 │   │   ├── summarize_open_set.py# 开集结果按 fold 聚合
+│   │   ├── summarize_cross_dataset.py # 跨数据集结果汇总
 │   │   ├── summarize_runs.py    # 汇总各实验指标
 │   │   └── smoke_test.py        # 网络结构自检
 │   ├── scripts/
@@ -179,16 +250,27 @@ McNemar 检验：
 │   │   ├── run_ablation.sh      # 门控/增广归因消融
 │   │   ├── run_seeds.sh         # 3 seed 重复实验
 │   │   ├── prepare_open_set.py  # 留一生成器数据划分
-│   │   └── run_open_set.sh      # 3 folds × 3 branches 开集实验
+│   │   ├── run_open_set.sh      # 3 folds × 3 branches 开集实验
+│   │   ├── extract_genimage_val.py # 用 7za 解压 GenImage val
+│   │   ├── run_cross_dataset.sh # L2–L5 跨数据集评测
+│   │   └── run_block_dct.sh     # AIDE 式块级 DCT 实验
 │   ├── requirements.txt
 │   ├── data/                    # 处理后数据（不纳入 Git）
 │   ├── runs/                    # 日志/指标/图片纳入 Git，.pt 不纳入
 │   └── wheels/                  # 离线 torch 安装包（不纳入 Git）
 ├── 数据/                        # 原始数据集与加载脚本（数据集不纳入 Git）
+├── docs/第5章_系统设计与实现.md # 系统章节初稿
+├── system/schema.sql            # MySQL 建表 DDL
 ├── 参考文献/                    # 文献与表格（PDF 不纳入 Git）
 ├── .gitignore
 └── README.md
 ```
+
+## 系统章节与数据库
+
+- 系统章节初稿：`docs/第5章_系统设计与实现.md`，包含需求、四层架构、功能模块、数据库、接口、关键实现、界面与测试设计。
+- MySQL DDL：`system/schema.sql`，包含 RBAC 五表、生成器字典、检测记录、批量任务、模型指标表。
+- 系统明确区分“频域分支 Grad-CAM（模型解释）”与“输入频谱（非模型解释）”，并支持 `freq/spatial` 解释切换与可选门控权重。
 
 ## 环境安装
 
@@ -376,8 +458,10 @@ python src/smoke_test.py
 2. **频域的真实作用**：修正输入口径和半径后，径向谱/SVM 与纯频率分支的真伪 AUC 约 0.90，但 6 类溯源只有 0.51–0.57；频域适合做真伪辅助和 Grad-CAM，不适合做 6 类溯源或开集主特征。
 3. **退化增广是当前主增益**：已加入 JPEG(30–100)、高斯模糊(σ 0–3)，并去掉 ColorJitter；jpeg50 从 0.267 提升到 0.879，3 seed 稳定，这是本轮最可靠的改动。
 4. **开集实验已完成**：留一生成器 3 folds × 3 branches，unknown AUROC 约 0.77、OSCR 约 0.73；频域没有优势，开集本身仍有较大提升空间。
-5. **压缩捷径风险**：训练和测试都来自同一 Twitter 数据源，JPEG 增广可能让模型学到“压缩程度”而不是“生成指纹”。下一步需要跨数据集（GenImage、UniversalFakeDetect）做独立验证。
-6. **系统端未纳入本仓库**：Vue + Spring Boot + MySQL 的检测记录、Grad-CAM/频谱展示、统计与权限模块待补充。
+5. **跨数据集已做，域偏移明显**：GenImage SD1.4 上双分支 AUC 只有 0.8148（预期 0.95+）；Midjourney 重压缩后 AUC 反而从 0.722 升到 0.764–0.774，说明模型部分依赖压缩统计。BigGAN/VQDM 跨家族接近随机（0.53–0.57）。需要重新下载损坏分卷、补 GLIDE 和 UniversalFakeDetect 后再验证。
+6. **AIDE 块级 DCT 已试**：闭集 0.8985、鲁棒均值 0.8800，与 legacy 0.9007/0.8832 持平；跨数据集只在 BigGAN/SD1.5 略好，没有一致提升。
+7. **ReTD VAE 重建残差尚未做**：需要下载 SD VAE 权重并离线缓存残差图，按计划放到最后。
+8. **系统端代码未纳入仓库**：已完成 `docs/第5章_系统设计与实现.md` 与 `system/schema.sql`；Vue + Spring Boot + FastAPI 代码待实现。
 
 ## 仓库约定
 
